@@ -995,6 +995,19 @@ static int detect_colors(const config_t *c)
     return CM_16;
 }
 
+/* Inside tmux or screen the colours the real terminal gets are unknown: a
+ * client with fewer than 256 turns the dark cursor background into black,
+ * and the cursor line disappears.  Reverse video always survives.  TERM is
+ * checked too, because ssh passes it on from a multiplexer on the near side. */
+static int detect_cursor_rev(const config_t *c, int color_mode)
+{
+    if (c->cursor != CURSOR_AUTO)
+        return c->cursor == CURSOR_REVERSE;
+    const char *t = getenv("TERM"), *tm = getenv("TMUX"), *sty = getenv("STY");
+    return color_mode <= CM_16 || (tm && *tm) || (sty && *sty) ||
+           (t && (!strncmp(t, "tmux", 4) || !strncmp(t, "screen", 6)));
+}
+
 static int run_viewer(void)
 {
     char err[256] = "";
@@ -1018,6 +1031,7 @@ static int run_viewer(void)
         return 2;
     }
     A.color_mode = detect_colors(&A.cfg);
+    A.cursor_rev = detect_cursor_rev(&A.cfg, A.color_mode);
     A.utf8 = !A.cfg.ascii && detect_utf8();
     term_size(&A.cols, &A.rows);
     term_install_fatal_handlers();

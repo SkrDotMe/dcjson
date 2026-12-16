@@ -20,6 +20,7 @@ typedef struct app {
     int       cols, rows;
     int       color_mode; /* CM_* */
     int       theme;
+    int       cursor_rev; /* cursor line in reverse video, not colour  */
     int       utf8;
     int       mode;       /* MODE_*                                    */
     int       guides, indices;

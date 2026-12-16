@@ -891,6 +891,19 @@ static void test_render(void)
     vt_line(2, line, sizeof line);
     CHECK(strstr(line, "\xe2\x80\xa6"), "long line ends in an ellipsis: %s", line);
 
+    /* reverse cursor line: spaces to the edge, no erase, no theme background */
+    app_setup("[1,2]", 0);
+    TA.cursor_rev = 1;
+    CHECK(frame() == 0 && strstr(g_cap, "\x1b[0;7m") && !strstr(g_cap, "48;5;236"), "reverse cursor line");
+    const char *bar = strstr(g_cap, "\x1b[0;7m"), *nl = bar ? strstr(bar, "\r\n") : NULL, *el = bar ? strstr(bar, "\x1b[K") : NULL;
+    CHECK(nl && (!el || el > nl), "reverse cursor line is padded with spaces");
+
+    /* the prompt shows its cursor after typed text */
+    TA.prompt = '/';
+    TA.plen = 2;
+    memcpy(TA.pbuf, "ab", 3);
+    CHECK(frame() == 0 && strstr(g_cap, "ab\x1b[0m\x1b[0;7m "), "prompt cursor");
+
     /* no colours: still clean, cursor in reverse video */
     app_setup("[1,2]", 0);
     TA.color_mode = CM_NONE;
@@ -912,6 +925,9 @@ static void test_cli(void)
     char *a2[] = {"dcjson", "--clip-max", "4M", "--clipboard", "tmux", NULL};
     CHECK(cli_parse(5, a2, &c, err, sizeof err) == CLI_RUN && c.clip_max == 4u << 20 && c.clipboard == CLIP_TMUX,
           "sizes");
+    char *a7[] = {"dcjson", "--cursor", "reverse", NULL}, *a8[] = {"dcjson", "--cursor", "x", NULL};
+    CHECK(cli_parse(3, a7, &c, err, sizeof err) == CLI_RUN && c.cursor == CURSOR_REVERSE, "cursor mode");
+    CHECK(cli_parse(3, a8, &c, err, sizeof err) == CLI_ERROR, "bad cursor mode");
     char *a3[] = {"dcjson", "--bogus", NULL};
     CHECK(cli_parse(2, a3, &c, err, sizeof err) == CLI_ERROR && strstr(err, "bogus"), "unknown option");
     char *a4[] = {"dcjson", "--raw", NULL};

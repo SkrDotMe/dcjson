@@ -166,8 +166,8 @@ joined with CR LF, others are positioned with CUP. Additions for a viewer:
    default colour, so it can be sent on its own.
 3. **Gaps** before the right-aligned counts and at line ends are "erase to
    end of line" plus a cursor move, not spaces. The cursor line relies on
-   background colour erase in 256 and 24-bit colour modes. With 16 colours
-   or none, where the highlight may be reverse video, it uses spaces.
+   background colour erase in 256 and 24-bit colour modes. In reverse
+   video (see Colours), which erasing does not paint, it uses spaces.
 4. **Previews.** A collapsed container is drawn on one line from its
    children (keys, scalars, nested brackets) until the width runs out. The
    line builder replaces the last cell with `…` when something does not fit.
@@ -188,8 +188,11 @@ light; RGB + 256 index + 16-colour variant). Slots: text, dim, border,
 title, key, string, escape (inside strings), number, boolean, null,
 punctuation, info (counts, indices), guide, match, alert, good. The cursor
 line uses each theme's cursor background. Without colours it is reverse
-video, and matches are underlined. `s` / `S` cycle the themes and save the
-choice.
+video, and matches are underlined. Reverse video is also the default in tmux,
+screen and 16-colour terminals (`--cursor auto`): tmux maps 24-bit and 256
+colours to what its client announces, and with 8 or 16 colours the dark
+background becomes black. dcjson cannot see the client's colour count.
+`s` / `S` cycle the themes and save the choice.
 
 ## 8. Clipboard
 

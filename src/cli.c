@@ -19,7 +19,7 @@
 
 enum { OP_LINES, OP_LENIENT, OP_CHECK, OP_PRINT, OP_MINIFY, OP_RAW, OP_PATH, OP_EXPAND, OP_CLOSERS,
        OP_GUIDES, OP_INDICES, OP_MAXDEPTH, OP_INDENT, OP_THEME, OP_NOCOL, OP_ASCII, OP_NOMOUSE, OP_CLIP,
-       OP_COPYCMD, OP_CLIPMAX, OP_CONFIG, OP_NOCONFIG, OP_STATS, OP_HELP, OP_VERSION };
+       OP_COPYCMD, OP_CLIPMAX, OP_CONFIG, OP_NOCONFIG, OP_STATS, OP_HELP, OP_VERSION, OP_CURSOR };
 
 enum { A_FLAG, A_VALUE, A_BOOL };           /* argument kind          */
 enum { W_CLI = 1, W_FILE = 2, W_BOTH = 3 }; /* where it is accepted   */
@@ -41,6 +41,7 @@ static const struct {
     {"clipboard", 0, OP_CLIP, A_VALUE, W_BOTH},        {"copy-command", 0, OP_COPYCMD, A_VALUE, W_BOTH},
     {"clip-max", 0, OP_CLIPMAX, A_VALUE, W_BOTH},      {"config", 0, OP_CONFIG, A_VALUE, W_CLI},
     {"no-config", 0, OP_NOCONFIG, A_FLAG, W_CLI},      {"stats", 0, OP_STATS, A_FLAG, W_CLI},
+    {"cursor", 0, OP_CURSOR, A_VALUE, W_BOTH},
     {"help", 'h', OP_HELP, A_FLAG, W_CLI},             {"version", 'V', OP_VERSION, A_FLAG, W_CLI},
 };
 
@@ -65,6 +66,9 @@ const char *cli_usage(void)
            "      --indices on|off  array indices before elements (default on)\n"
            "      --theme NAME      colour theme: default, nord, gruvbox, dracula, solarized,\n"
            "                        mono, light (the s key cycles and saves it)\n"
+           "      --cursor MODE     cursor line: auto, color (theme background) or reverse\n"
+           "                        (reverse video; auto uses it in tmux and screen, and\n"
+           "                        with 16 colours)\n"
            "      --no-colors       monochrome (NO_COLOR is honoured as well)\n"
            "      --ascii           plain ASCII drawing\n"
            "      --no-mouse        leave the mouse to the terminal (text selection)\n"
@@ -197,6 +201,14 @@ static int apply(config_t *c, int id, int argk, const char *val, const char *sho
         c->theme = theme_find(val);
         if (c->theme < 0)
             FAIL("%s: unknown theme '%.40s' (themes: %s)", shown, val, theme_names());
+        break;
+    case OP_CURSOR:
+        c->cursor = !strcmp(val, "auto")                              ? CURSOR_AUTO
+                    : !strcmp(val, "color") || !strcmp(val, "colour") ? CURSOR_COLOR
+                    : !strcmp(val, "reverse")                         ? CURSOR_REVERSE
+                                                                      : -1;
+        if (c->cursor < 0)
+            FAIL("%s: expected auto, color or reverse, not '%.40s'", shown, val);
         break;
     case OP_CLIP:
         c->clipboard = clip_mode_find(val);
@@ -423,6 +435,7 @@ int cli_config(config_t *c, const char *path, char *err, size_t errcap)
     TAKE(OP_MAXDEPTH, max_depth);
     TAKE(OP_INDENT, indent);
     TAKE(OP_THEME, theme);
+    TAKE(OP_CURSOR, cursor);
     TAKE(OP_NOCOL, no_colors);
     TAKE(OP_ASCII, ascii);
     TAKE(OP_NOMOUSE, no_mouse);

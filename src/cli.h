@@ -16,12 +16,15 @@ typedef struct {
     unsigned    max_depth, indent;
     const char *path;      /* --path: print this value and exit        */
     int         theme;     /* index, -1 = default                      */
+    int         cursor;    /* CURSOR_*                                 */
     int         clipboard; /* CLIP_* (clip.h)                          */
     const char *copy_command;
     uint64_t    clip_max;
     const char *config;    /* --config FILE                            */
     uint64_t    set;       /* options given (bit per option id)        */
 } config_t;
+
+enum { CURSOR_AUTO, CURSOR_COLOR, CURSOR_REVERSE };
 
 enum { CLI_RUN, CLI_HELP, CLI_VERSION, CLI_ERROR };
 

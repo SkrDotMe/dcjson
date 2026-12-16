@@ -134,6 +134,8 @@ static void build(char *o, size_t cap, const theme_t *th, int m, int s, int hl)
             snprintf(fg, sizeof fg, "38;2;0;0;0;%s", bg);
         } else if (m == CM_256) {
             snprintf(fg, sizeof fg, "38;5;16;48;5;%u", (unsigned)th->x256[K_MATCHBG]);
+        } else if (!strcmp(P16[th->p16][K_MATCHBG], "7")) {
+            snprintf(fg, sizeof fg, "4;7"); /* 30;7 would be black on black */
         } else {
             snprintf(fg, sizeof fg, "30;%s", P16[th->p16][K_MATCHBG]);
         }

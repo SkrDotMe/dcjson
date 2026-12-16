@@ -207,6 +207,7 @@ closers = off            # written by the c key
 expand = 3
 guides = on
 indices = on
+cursor = auto            # auto, color or reverse
 clipboard = auto
 copy-command = wl-copy   # used with clipboard = command
 clip-max = 4M
@@ -238,7 +239,15 @@ max-depth = 20000
 The colour depth is detected from `COLORTERM` and `TERM`: 24-bit, 256 or
 16 colours. With 16 colours the themes use the terminal's own palette.
 `NO_COLOR`, `TERM=dumb` and `--no-colors` turn colours off. The cursor line
-is then shown in reverse video and search matches are underlined. `--ascii`
+is then shown in reverse video and search matches are underlined.
+
+Inside tmux or screen, and with 16 colours, the cursor line is drawn in
+reverse video too: the multiplexer may reduce the theme's dark background to
+black, which would hide it. `--cursor color` (or `cursor = color` in the
+configuration file) always uses the theme's background, `--cursor reverse`
+always reverse video.
+
+`--ascii`
 draws `v`, `>`, `|` and `~` instead of `▾`, `▸`, `│` and `…`, and is chosen
 automatically when the locale is not UTF-8.
 

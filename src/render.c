@@ -75,10 +75,15 @@ static void lb_begin(int width, int skip, int hl)
  * foreground is sent (about half the bytes of a full sequence). */
 static void lb_color(int c)
 {
+    int rev = L.hl && A->cursor_rev && g_cm != CM_NONE;
+    if (rev && c != C_MATCH) /* a uniform bar, whatever the palette */
+        c = C_TEXT;
     if (c == L.slot)
         return;
     const char *s;
-    if (L.slot >= 0 && c != C_MATCH && L.slot != C_MATCH && theme_bold(c) == theme_bold(L.slot))
+    if (rev && c != C_MATCH)
+        s = "\x1b[0;7m";
+    else if (L.slot >= 0 && c != C_MATCH && L.slot != C_MATCH && theme_bold(c) == theme_bold(L.slot))
         s = theme_fg(g_theme, g_cm, c);
     else
         s = theme_sgr(g_theme, g_cm, c, L.hl);
@@ -248,12 +253,12 @@ static void lb_src(uint64_t off, uint64_t n, int color, int is_str)
 
 /* Erase to the end of the line in the line's background.  The cursor line
  * relies on background colour erase, which every terminal with 256 or more
- * colours has; with 16 colours or none the highlight may be reverse video,
- * which erasing does not paint, so spaces are sent there. */
+ * colours has; erasing does not paint reverse video, so spaces are sent when
+ * the highlight is (or may be) that. */
 static int lb_erase(void)
 {
     if (L.hl) {
-        if (g_cm < CM_256)
+        if (g_cm < CM_256 || A->cursor_rev)
             return 0;
         lb_color(C_TEXT);
     } else {
@@ -543,6 +548,7 @@ static void draw_status(int W)
         while (s < A->plen && (A->pbuf[s] & 0xc0) == 0x80)
             s++;
         lb_text(A->pbuf + s, A->plen - s, C_TEXT);
+        lb_reset(); /* or the block would keep the colour of the text */
         L.hl = 1;
         lb_ascii(" ", C_TEXT);
         L.hl = 0;
