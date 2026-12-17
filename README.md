@@ -7,23 +7,7 @@ clipboard. Copying works through SSH too (OSC 52). Colours come from seven
 themes. It is built to be used over SSH: it redraws only what changed and
 lets the terminal scroll, so moving around sends very little data.
 
-```
-─ dcjson ─ users.json ─ 48.2 MiB ─ 1,204,331 values ────────────────── 12% ─
-▾ {                                                                  5 keys
-│   "version": 3,
-│ ▾ "users": [                                                12,000 items
-│ │ ▾ 0: {                                                           6 keys
-│ │ │   "id": 1001,
-│ │ │   "name": "Matti Meikäläinen",
-│ │ │   "email": "matti@example.com",
-│ │ │   "active": true,
-│ │ │   "manager": null,
-│ │ │ ▸ "tags": ["admin", "dev", "ops"]                             3 items
-│ │   },
-│ │ ▸ 1: {"id": 1002, "name": "Liisa Virtanen", "email": "liisa@ex…  6 keys
-│ │ ▸ 2: {"id": 1003, "name": "Pekka Korhonen", "email": "pekka@e…   6 keys
- .users[0].email                           / search  y copy  ? help  q quit
-```
+![The tree view: a 4.7 MiB file with one user expanded](docs/tree.png)
 
 * **No dependencies:** only libc and system calls. No ncurses, no locale
   database, no helper processes.
@@ -39,6 +23,16 @@ lets the terminal scroll, so moving around sends very little data.
 * **Safe with untrusted input:** bytes from the file never reach the
   terminal as control sequences.
 * **Single-threaded event loop.** When nothing happens, nothing runs.
+
+## Screenshots
+
+Searching (`/`) opens the branches that hold a match and highlights it:
+
+![Search for "liisa" with the matches highlighted](docs/search.png)
+
+The copy menu (`y`) in an 86 MiB file with 6.1 million values, `gruvbox` theme:
+
+![The copy menu at the bottom of the screen, gruvbox theme](docs/copy.png)
 
 ## Build and install
 
