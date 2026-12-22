@@ -7,10 +7,13 @@
  * Without colours (CM_NONE) the cursor line is drawn in reverse video and
  * search matches are underlined.  The escape strings are built once per
  * theme change. */
+#define DCKIT_IMPLEMENTATION
+#include "dckit.h"
 #include "theme.h"
 
 #include <stdint.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 enum { K_TEXT, K_DIM, K_BORDER, K_TITLE, K_KEY, K_STR, K_ESC, K_NUM, K_BOOL, K_NULL, K_PUNCT,
@@ -63,11 +66,6 @@ static const theme_t THEMES[] = {
       0x8a8a8a, 0x8a8a8a, 0x6c6c6c, 0x3a3a3a, 0x444444, 0xeeeeee, 0xffffff, 0xd0d0d0},
      {252, 245, 240, 231, 231, 250, 245, 252, 252, 245, 245, 242, 237, 238, 255, 231, 252},
      P_MONO},
-    {"light", /* for terminals with a light background */
-     {0x303030, 0x6c6c6c, 0xa8a8a8, 0x000000, 0x005fd7, 0x5f8700, 0x008787, 0x8700af, 0xd75f00,
-      0xaf0087, 0x6c6c6c, 0x8a8a8a, 0xd0d0d0, 0xe4e4e4, 0xffd75f, 0xd70000, 0x5f8700},
-     {236, 242, 248, 16, 26, 64, 30, 91, 166, 126, 242, 245, 252, 254, 221, 160, 64},
-     P_LIGHT},
 };
 #define NTHEMES ((int)(sizeof THEMES / sizeof THEMES[0]))
 
@@ -91,28 +89,64 @@ static const uint8_t KEY[C_COUNT] = {
 };
 static const uint32_t BOLD = 1u << C_TITLE | 1u << C_ALERT | 1u << C_MATCH;
 
-int theme_count(void) { return NTHEMES; }
-
-const char *theme_name(int t) { return t >= 0 && t < NTHEMES ? THEMES[t].name : "default"; }
-
-int theme_find(const char *name)
+/* The themes and their order are those of all dc programs (dckit.h).  The ones
+ * above have colours chosen for dcjson; the rest are made from the common roles. */
+static const theme_t *look(int t)
 {
+    static theme_t made;
+    static int made_for = -1;
+    const struct dk_theme *d = dk_theme_get(t);
     for (int i = 0; i < NTHEMES; i++)
-        if (!strcmp(name, THEMES[i].name))
-            return i;
-    return -1;
+        if (!strcmp(THEMES[i].name, d->name))
+            return &THEMES[i];
+    if (d->kind == DK_TERMINAL) /* only its 16-colour variant is used */
+        return &THEMES[0];
+    if (made_for != t || made.name != d->name) {
+        static const uint8_t role[K_COUNT] = {
+            [K_TEXT] = DK_TEXT, [K_DIM] = DK_DIM, [K_BORDER] = DK_FAINT, [K_TITLE] = DK_BRIGHT,
+            [K_KEY] = DK_S3, [K_STR] = DK_S2, [K_ESC] = DK_S1, [K_NUM] = DK_S5, [K_BOOL] = DK_S6,
+            [K_NULL] = DK_S4, [K_PUNCT] = DK_DIM, [K_INFO] = DK_DIM, [K_GUIDE] = DK_LINE,
+            [K_CURBG] = DK_LINE, [K_MATCHBG] = DK_WARN, [K_ALERT] = DK_BAD, [K_GOOD] = DK_GOOD,
+        };
+        made.name = d->name;
+        made.p16 = d->kind == DK_LIGHT ? P_LIGHT : P_DARK;
+        for (int i = 0; i < K_COUNT; i++)
+            made.rgb[i] = d->c[role[i]];
+        if (d->kind == DK_LIGHT) /* made for charts: too pale for text */
+            for (int i = K_KEY; i <= K_NULL; i++)
+                made.rgb[i] = dk_mix(made.rgb[i], d->c[DK_BRIGHT], 0.4);
+        /* or the guides would vanish on the cursor line */
+        made.rgb[K_GUIDE] = dk_mix(d->c[DK_LINE], d->c[DK_FAINT], 0.5);
+        for (int i = 0; i < K_COUNT; i++)
+            made.x256[i] = (uint8_t)dk_256(made.rgb[i]);
+        made_for = t;
+    }
+    return &made;
 }
 
-const char *theme_names(void)
+static int g_paint = 1;
+
+void theme_paint(int on) { g_paint = on; }
+
+int theme_mode(int t, int m) { return m > CM_16 && dk_theme_get(t)->kind == DK_TERMINAL ? CM_16 : m; }
+
+/* The background, ";48;..." or "": the original look and 16 colours leave
+ * that of the terminal. */
+static void ground(char *o, size_t cap, int t, int m)
 {
-    static char buf[128];
-    if (!buf[0]) {
-        size_t n = 0;
-        for (int i = 0; i < NTHEMES && n < sizeof buf; i++)
-            n += (size_t)snprintf(buf + n, sizeof buf - n, "%s%s", i ? ", " : "", THEMES[i].name);
-    }
-    return buf;
+    const struct dk_theme *d = dk_theme_get(t);
+    o[0] = '\0';
+    if (!g_paint || d->kind == DK_DEFAULT || m < CM_256)
+        return;
+    o[0] = ';';
+    dk_sgr(o + 1, cap - 1, d->c[DK_BG], 1, m == CM_TRUE ? 24 : 8);
 }
+
+int theme_count(void) { return dk_theme_count(); }
+
+const char *theme_name(int t) { return dk_theme_get(t)->name; }
+
+int theme_find(const char *name) { return dk_theme_find(name); }
 
 static void rgb(char *o, size_t cap, int fgbg, uint32_t v)
 {
@@ -124,9 +158,10 @@ static char g_fgonly[C_COUNT][128]; /* foreground change only */
 
 const char *theme_sgr(int t, int m, int c, int hl);
 
-static void build(char *o, size_t cap, const theme_t *th, int m, int s, int hl)
+static void build(char *o, size_t cap, const theme_t *th, int m, int s, int hl, const char *base)
 {
-    char fg[96], bg[64] = "";
+    char fg[96], bg[64];
+    snprintf(bg, sizeof bg, "%s", hl ? "" : base);
     const char *attr = (BOLD >> s & 1u) ? "1;" : "";
     if (s == C_MATCH) { /* black text on the match colour */
         if (m == CM_TRUE) {
@@ -154,18 +189,25 @@ static void build(char *o, size_t cap, const theme_t *th, int m, int s, int hl)
         if (hl)
             snprintf(bg, sizeof bg, ";48;5;%u", (unsigned)th->x256[K_CURBG]);
     } else {
-        snprintf(fg, sizeof fg, "%s", P16[th->p16][KEY[s]]);
+        const char *f = P16[th->p16][KEY[s]];
+        /* grey on the grey of the cursor line would vanish */
+        if (hl && atoi(f) + 10 == atoi(P16[th->p16][K_CURBG]))
+            f = th->p16 == P_LIGHT ? "30" : "37";
+        snprintf(fg, sizeof fg, "%s", f);
         if (hl)
             snprintf(bg, sizeof bg, ";%s", P16[th->p16][K_CURBG]);
     }
     snprintf(o, cap, "\x1b[0;%s%s%sm", attr, fg, bg);
-    snprintf(g_fgonly[s], sizeof g_fgonly[s], "\x1b[%sm", fg);
+    if (!hl)
+        snprintf(g_fgonly[s], sizeof g_fgonly[s], "\x1b[%sm", fg);
 }
 
 const char *theme_fg(int t, int m, int c)
 {
     if (m == CM_NONE)
         return "";
+    if (c < 0 || c >= C_COUNT)
+        c = C_TEXT;
     theme_sgr(t, m, c, 0); /* builds the tables */
     return g_fgonly[c];
 }
@@ -175,7 +217,7 @@ int theme_bold(int c) { return c >= 0 && c < C_COUNT && (BOLD >> c & 1u); }
 const char *theme_sgr(int t, int m, int c, int hl)
 {
     static char sgr[2][C_COUNT][128];
-    static int ct = -1, cm = -1;
+    static int ct = -1, cm = -1, cp = -1;
     if (c < 0 || c >= C_COUNT)
         c = C_TEXT;
     hl = hl != 0;
@@ -184,19 +226,36 @@ const char *theme_sgr(int t, int m, int c, int hl)
             return hl ? "\x1b[0;4;7m" : "\x1b[0;4m";
         return hl ? "\x1b[0;7m" : "\x1b[0m";
     }
-    if (t < 0 || t >= NTHEMES)
+    if (t < 0 || t >= theme_count())
         t = 0;
-    if (t != ct || m != cm) {
-        const theme_t *th = &THEMES[t];
+    m = theme_mode(t, m);
+    if (t != ct || m != cm || g_paint != cp) {
+        const theme_t *th = look(t);
+        char base[32];
+        ground(base, sizeof base, t, m);
         for (int h = 0; h < 2; h++)
             for (int s = 0; s < C_COUNT; s++) {
                 if (s == C_RESET && !h)
-                    snprintf(sgr[h][s], sizeof sgr[h][s], "\x1b[0m");
+                    snprintf(sgr[h][s], sizeof sgr[h][s], "\x1b[0%sm", base);
                 else
-                    build(sgr[h][s], sizeof sgr[h][s], th, m, s == C_RESET ? C_TEXT : s, h);
+                    build(sgr[h][s], sizeof sgr[h][s], th, m, s == C_RESET ? C_TEXT : s, h, base);
             }
         ct = t;
         cm = m;
+        cp = g_paint;
     }
     return sgr[hl][c];
+}
+
+const char *theme_reverse(int t, int m)
+{
+    static char s[64];
+    char base[32], fg[24];
+    m = theme_mode(t, m);
+    ground(base, sizeof base, t, m);
+    if (!base[0])
+        return "\x1b[0;7m";
+    dk_sgr(fg, sizeof fg, look(t)->rgb[K_TEXT], 0, m == CM_TRUE ? 24 : 8);
+    snprintf(s, sizeof s, "\x1b[0;7;%s%sm", fg, base);
+    return s;
 }

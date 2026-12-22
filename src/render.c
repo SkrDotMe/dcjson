@@ -33,9 +33,11 @@ static const glyphs_t G_UTF8 = {"\xe2\x96\xbe", "\xe2\x96\xb8", "\xe2\x94\x82", 
 static const glyphs_t G_ASCII = {"v", ">", "|", "~", "-", "?"};
 static const glyphs_t *G = &G_UTF8;
 
-static const char RESET[] = "\x1b[0m";
 static const app_t *A;
-static int g_cm, g_theme;
+static int g_cm, g_theme, g_rev; /* g_rev: the cursor line is in reverse video */
+
+/* what every line begins and ends with: the plain background of the theme */
+static const char *reset(void) { return theme_sgr(g_theme, g_cm, C_RESET, 0); }
 
 /* ---- line builder ----------------------------------------------------- */
 
@@ -69,25 +71,27 @@ static void lb_begin(int width, int skip, int hl)
     L.slot = -1;
     L.attr = 0;
     L.lcol = -1;
+    if (strcmp(reset(), "\x1b[0m"))
+        lb_bytes(reset(), strlen(reset()));
 }
 
 /* Switch to colour slot c.  When only the foreground changes, only the
  * foreground is sent (about half the bytes of a full sequence). */
 static void lb_color(int c)
 {
-    int rev = L.hl && A->cursor_rev && g_cm != CM_NONE;
+    int rev = L.hl && g_rev && g_cm != CM_NONE;
     if (rev && c != C_MATCH) /* a uniform bar, whatever the palette */
         c = C_TEXT;
     if (c == L.slot)
         return;
     const char *s;
     if (rev && c != C_MATCH)
-        s = "\x1b[0;7m";
+        s = theme_reverse(g_theme, g_cm);
     else if (L.slot >= 0 && c != C_MATCH && L.slot != C_MATCH && theme_bold(c) == theme_bold(L.slot))
         s = theme_fg(g_theme, g_cm, c);
     else
         s = theme_sgr(g_theme, g_cm, c, L.hl);
-    if (L.slot < 0 && !strcmp(s, RESET)) /* CM_NONE: already the default */
+    if (L.slot < 0 && !strcmp(s, reset())) /* CM_NONE: already the default */
         s = "";
     if (*s)
         L.attr = 1;
@@ -98,7 +102,7 @@ static void lb_color(int c)
 static void lb_reset(void)
 {
     if (L.slot >= 0 && L.attr)
-        lb_bytes(RESET, sizeof RESET - 1);
+        lb_bytes(reset(), strlen(reset()));
     L.slot = -1;
     L.attr = 0;
 }
@@ -258,7 +262,7 @@ static void lb_src(uint64_t off, uint64_t n, int color, int is_str)
 static int lb_erase(void)
 {
     if (L.hl) {
-        if (g_cm < CM_256 || A->cursor_rev)
+        if (g_cm < CM_256 || g_rev)
             return 0;
         lb_color(C_TEXT);
     } else {
@@ -555,6 +559,16 @@ static void draw_status(int W)
         lb_end();
         return;
     }
+    if (A->picking) {
+        lb_ascii("theme: ", C_TITLE);
+        lb_ascii(theme_name(A->theme), C_KEY);
+        lb_ascii("   ", C_DIM);
+        hint("arrows", "choose");
+        hint("Enter", "keep");
+        hint("Esc", "cancel");
+        lb_end();
+        return;
+    }
     if (A->prefix == 'y') {
         lb_ascii("copy: ", C_TITLE);
         hint("y", "value");
@@ -676,7 +690,7 @@ static const char *const HELP[][2] = {
     {"c", "closing brackets on their own lines (saved)"},
     {"|", "indentation guides"},
     {"i", "array indices"},
-    {"s S", "next / previous colour theme (saved)"},
+    {"t", "choose a colour theme (saved)"},
     {"Ctrl-l", "redraw"},
     {"? F1", "this help"},
     {"q Ctrl-c", "quit"},
@@ -813,18 +827,21 @@ void render_frame(app_t *a)
     if (H > 1000)
         H = 1000;
     G = a->utf8 ? &G_UTF8 : &G_ASCII;
-    g_cm = a->color_mode;
     g_theme = a->theme;
+    g_cm = theme_mode(a->theme, a->color_mode);
+    g_rev = a->cursor_rev || g_cm != a->color_mode;
     if (ensure(W, H) != 0)
         return;
     if (g_clear) {
-        ob_str("\x1b[0m\x1b[H\x1b[2J");
+        ob_str(reset());
+        ob_str("\x1b[H\x1b[2J");
         g_clear = 0;
         g_force = 1;
         g_pvalid = 0;
     }
     if (H < 3 || W < 20) {
         if (g_force) {
+            ob_str(reset());
             ob_str("\x1b[H\x1b[2Jterminal too small");
             g_force = 0;
             g_pvalid = 0;

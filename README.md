@@ -3,7 +3,7 @@
 A very fast terminal JSON viewer for Linux, written in pure C17 with no
 dependencies. It opens large files instantly, lets you expand and collapse
 the tree, search it, jump to paths, and copy values, keys and paths to the
-clipboard. Copying works through SSH too (OSC 52). Colours come from seven
+clipboard. Copying works through SSH too (OSC 52). Colours come from many
 themes. It is built to be used over SSH: it redraws only what changed and
 lets the terminal scroll, so moving around sends very little data.
 
@@ -16,7 +16,7 @@ lets the terminal scroll, so moving around sends very little data.
   [Measured results](#measured-results)). Big files open at once: the first
   screen appears after about 30 ms while the rest is parsed in the
   background.
-* **Small:** about 98 KiB stripped (x86-64, gcc 15). Its only shared library
+* **Small:** about 114 KiB stripped (x86-64, gcc 15). Its only shared library
   is libc.
 * **Light on SSH:** moving the cursor sends about 400 bytes, and scrolling
   one line about the same. A full 120×40 screen is about 4 KiB.
@@ -105,7 +105,7 @@ usage or I/O error. `dcjson --help` lists every option.
 | `y.` `yj` | copy the path, jq style (`.users[0]["odd key"]`) / JavaScript style |
 | `c` | closing brackets on lines of their own (saved) |
 | `\|` `i` | indentation guides / array indices |
-| `s` `S` | next / previous colour theme (saved) |
+| `t` | choose a colour theme (saved) |
 | `Esc` | clear the search highlight, cancel a prefix, prompt or search |
 | `Ctrl-l` | redraw |
 | `?` `F1` | help |
@@ -196,7 +196,7 @@ its long name without the dashes. `#` starts a comment:
 
 ```ini
 # ~/.config/dcjson/config
-theme = gruvbox          # written by the s key
+theme = gruvbox          # written by the t key
 closers = off            # written by the c key
 expand = 3
 guides = on
@@ -214,21 +214,29 @@ max-depth = 20000
 * An option given on the command line wins over the file.
 * Errors name the file and the line, for example
   `dcjson: /home/me/.config/dcjson/config:3: unknown option 'colour'`.
-* `s` and `c` change only their own line (or add it). Comments and the other
+* `t` and `c` change only their own line (or add it). Comments and the other
   lines stay as they are, and the file is replaced atomically. With
   `--no-config` nothing is read or written. `--config FILE` uses another file.
 
 ### Themes
 
-| Theme | Look |
+| Theme | |
 |---|---|
-| `default` | blue keys, green strings, yellow numbers on a dark background |
-| `nord` | cool blue and grey ([Nord](https://www.nordtheme.com/) palette) |
-| `gruvbox` | warm, retro ([gruvbox](https://github.com/morhetz/gruvbox) dark) |
-| `dracula` | [Dracula](https://draculatheme.com/) |
-| `solarized` | [Solarized](https://ethanschoonover.com/solarized/) dark |
-| `mono` | grey only, for minimal distraction |
-| `light` | for terminals with a light background |
+| `default` | the original dcjson colours, on the background of your terminal |
+| `midnight` | dark blue with clear colors |
+| `nord`, `gruvbox`, `dracula`, `solarized`, `tokyo-night`, `catppuccin`, `rose-pine` | the well-known palettes |
+| `ember` | glowing reds and yellows |
+| `paper`, `snow` | light: warm and cool |
+| `green`, `amber` | old monitors |
+| `contrast` | strong colors on black, the easiest to read |
+| `colorblind` | nothing depends on telling red from green |
+| `mono` | grays only |
+| `terminal` | the 16 colors and the background of your terminal |
+| `aurora`, `forest`, `candy`, `lagoon`, `neon`, `fjord`, `harvest` | more colorful ones |
+| `slate`, `teletext` | calm grays; bright colors on black, like on an old TV |
+
+Press `t` and go through them with the arrow keys. `Enter` keeps the one on the
+screen, `Esc` brings the old one back.
 
 The colour depth is detected from `COLORTERM` and `TERM`: 24-bit, 256 or
 16 colours. With 16 colours the themes use the terminal's own palette.
@@ -244,6 +252,24 @@ always reverse video.
 `--ascii`
 draws `v`, `>`, `|` and `~` instead of `▾`, `▸`, `│` and `…`, and is chosen
 automatically when the locale is not UTF-8.
+
+### Settings shared by the dc programs
+
+This is optional. If you make the file `~/.config/dc/config`, all dc programs that
+know it take their theme from there, and choosing one in any of them changes it for
+all:
+
+```ini
+theme = nord
+background = theme   # or terminal: leave the background alone
+color = auto         # or none, 16, 256, true
+mouse = yes
+ascii = no
+```
+
+A theme on the command line or in the configuration file of dcjson goes before
+it. Your own themes can be in `~/.config/dc/themes/NAME.theme`, with lines such as
+`background = #101418`; the names of the colors are in `dckit.h`.
 
 ## Performance design
 
@@ -324,7 +350,7 @@ Bytes sent to the terminal (120×40, 256 colours, records file, measured with
 | scroll one line (cursor at the bottom) | 400 |
 | page down | 3.7 KiB |
 
-The stripped release binary is 98 KiB (`-O2`). `make OPT=-Os` gives 79 KiB
+The stripped release binary is 114 KiB (`-O2`). `make OPT=-Os` gives 86 KiB
 and parses value-dense input somewhat more slowly.
 
 ## Tests
@@ -372,6 +398,7 @@ src/input.c/h   key, mouse and paste decoding
 src/utf8.c/h    UTF-8 and terminal cell widths
 src/cli.c/h     options and the configuration file
 src/theme.c/h   colour themes
+src/dckit.h     themes and settings common to the dc programs (a copy)
 src/terminal.c/h raw mode, alternate screen, output buffer (from dcmon)
 src/util.c/h    small helpers
 tests/test.c    test suite;  tests/gen.c  test data;  tests/bench.sh  benchmark

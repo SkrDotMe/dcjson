@@ -13,7 +13,7 @@ User-facing behaviour is described in [README.md](README.md).
 |---|---|---|
 | Fast open | first screen in ≈30 ms for any size; 100 MiB fully parsed < 0.4 s | 0.05–0.55 s per 100 MiB, depending on value density |
 | Small memory | file mapped (page cache, not copied) + 32 B per value | as designed |
-| Small binary | ≈100 KiB stripped, libc only | 98 KiB (`-O2`), 79 KiB (`-Os`) |
+| Small binary | ≈100 KiB stripped, libc only | 114 KiB (`-O2`), 86 KiB (`-Os`) |
 | Little SSH traffic | one-line scroll ≈ one new line | ≈400 B per step at 120×40 |
 | Idle when idle | no timers without a reason | `poll(-1)` when nothing is pending |
 | Safe | input bytes never act as terminal controls | tested with a VT emulator |
@@ -183,8 +183,7 @@ one-line scroll 400 B, page down 3.7 KiB.
 
 ## 7. Colours
 
-Theme engine from dcmon (default, nord, gruvbox, dracula, solarized, mono,
-light; RGB + 256 index + 16-colour variant). Slots: text, dim, border,
+Theme engine from dcmon (the themes of all dc programs, from `dckit.h`; RGB + 256 index + 16-colour variant). Slots: text, dim, border,
 title, key, string, escape (inside strings), number, boolean, null,
 punctuation, info (counts, indices), guide, match, alert, good. The cursor
 line uses each theme's cursor background. Without colours it is reverse
@@ -192,7 +191,7 @@ video, and matches are underlined. Reverse video is also the default in tmux,
 screen and 16-colour terminals (`--cursor auto`): tmux maps 24-bit and 256
 colours to what its client announces, and with 8 or 16 colours the dark
 background becomes black. dcjson cannot see the client's colour count.
-`s` / `S` cycle the themes and save the choice.
+`t` shows the themes and `Enter` saves the choice.
 
 ## 8. Clipboard
 

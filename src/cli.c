@@ -15,6 +15,7 @@
 #include <unistd.h>
 
 #include "clip.h"
+#include "dckit.h"
 #include "theme.h"
 
 enum { OP_LINES, OP_LENIENT, OP_CHECK, OP_PRINT, OP_MINIFY, OP_RAW, OP_PATH, OP_EXPAND, OP_CLOSERS,
@@ -64,8 +65,12 @@ const char *cli_usage(void)
            "      --closers on|off  closing brackets on lines of their own (default on)\n"
            "      --guides on|off   indentation guides (default on)\n"
            "      --indices on|off  array indices before elements (default on)\n"
-           "      --theme NAME      colour theme: default, nord, gruvbox, dracula, solarized,\n"
-           "                        mono, light (the s key cycles and saves it)\n"
+           "      --theme NAME      colour theme: default, midnight, nord, gruvbox, dracula,\n"
+           "                        solarized, ember, paper, snow, green, amber, contrast,\n"
+           "                        colorblind, mono, terminal, aurora, forest, candy,\n"
+           "                        lagoon, neon, fjord, harvest, tokyo-night, catppuccin,\n"
+           "                        rose-pine, slate, teletext\n"
+           "                        (the t key shows them and saves one)\n"
            "      --cursor MODE     cursor line: auto, color (theme background) or reverse\n"
            "                        (reverse video; auto uses it in tmux and screen, and\n"
            "                        with 16 colours)\n"
@@ -200,7 +205,7 @@ static int apply(config_t *c, int id, int argk, const char *val, const char *sho
     case OP_THEME:
         c->theme = theme_find(val);
         if (c->theme < 0)
-            FAIL("%s: unknown theme '%.40s' (themes: %s)", shown, val, theme_names());
+            FAIL("%s: unknown theme '%.40s'; dcjson --help lists them", shown, val);
         break;
     case OP_CURSOR:
         c->cursor = !strcmp(val, "auto")                              ? CURSOR_AUTO
@@ -231,7 +236,7 @@ static void defaults(config_t *c)
     c->closers = c->guides = c->indices = 1;
     c->max_depth = 10000;
     c->indent = 2;
-    c->theme = -1;
+    c->theme = c->background = c->color = -1;
     c->clipboard = CLIP_AUTO;
     c->clip_max = 1u << 20;
 }
@@ -447,125 +452,28 @@ int cli_config(config_t *c, const char *path, char *err, size_t errcap)
     return 0;
 }
 
-/* the key of an active configuration line, without dashes; length 0 otherwise */
-static size_t line_key(const char *s, size_t len, const char **key)
+void cli_shared(config_t *c, const struct dk_config *shared)
 {
-    size_t i = 0;
-    while (i < len && (s[i] == ' ' || s[i] == '\t'))
-        i++;
-    if (i < len && s[i] == '#')
-        return 0;
-    if (i + 1 < len && s[i] == '-' && s[i + 1] == '-')
-        i += 2;
-    size_t b = i;
-    while (i < len && s[i] != '=' && s[i] != ' ' && s[i] != '\t' && s[i] != '\r')
-        i++;
-    *key = s + b;
-    return i - b;
-}
-
-static int mkdirs(char *path) /* the parent directories of path */
-{
-    for (char *p = path + 1; *p; p++) {
-        if (*p != '/')
-            continue;
-        *p = '\0';
-        int r = mkdir(path, 0755);
-        *p = '/';
-        if (r != 0 && errno != EEXIST)
-            return -1;
-    }
-    return 0;
+    if (!SET(c, OP_THEME) && shared->theme >= 0)
+        c->theme = shared->theme;
+    if (!SET(c, OP_ASCII) && shared->ascii >= 0)
+        c->ascii = shared->ascii;
+    if (!SET(c, OP_NOMOUSE) && shared->mouse >= 0)
+        c->no_mouse = !shared->mouse;
+    c->background = shared->background;
+    c->color = shared->color;
 }
 
 int cli_config_save(const char *path, const char *key, const char *value, char *err, size_t errcap)
 {
-    static char in[16384], out[16384 + 256];
-    char def[512], tmp[560];
+    char def[512];
     if (!path) {
         cli_config_path(def, sizeof def);
         if (!def[0])
             FAIL("no configuration file path (HOME is not set)");
         path = def;
     }
-    size_t n = 0;
-    mode_t mode = 0644;
-    int fd = open(path, O_RDONLY | O_CLOEXEC);
-    if (fd >= 0) {
-        struct stat st;
-        if (fstat(fd, &st) == 0)
-            mode = st.st_mode & 07777;
-        ssize_t r = read(fd, in, sizeof in);
-        close(fd);
-        if (r < 0)
-            FAIL("cannot read %.200s: %s", path, strerror(errno));
-        if ((size_t)r >= sizeof in)
-            FAIL("%.200s is too large", path);
-        n = (size_t)r;
-    } else if (errno != ENOENT) {
-        FAIL("cannot read %.200s: %s", path, strerror(errno));
-    }
-
-    size_t klen = strlen(key), hit = (size_t)-1, hit_end = 0;
-    for (size_t p = 0; p < n;) {
-        const char *e = memchr(in + p, '\n', n - p);
-        size_t len = e ? (size_t)(e - (in + p)) : n - p;
-        const char *k = NULL;
-        size_t kl = line_key(in + p, len, &k);
-        if (kl == klen && !memcmp(k, key, klen)) {
-            hit = p;
-            hit_end = p + len;
-        }
-        p += len + (e != NULL);
-    }
-    char line[160];
-    int ll = snprintf(line, sizeof line, "%s = %s", key, value);
-    if (ll < 0 || (size_t)ll >= sizeof line)
-        FAIL("value too long");
-    size_t o;
-    if (hit != (size_t)-1) {
-        if (hit_end > hit && in[hit_end - 1] == '\r')
-            hit_end--;
-        memcpy(out, in, hit);
-        o = hit;
-        memcpy(out + o, line, (size_t)ll);
-        o += (size_t)ll;
-        memcpy(out + o, in + hit_end, n - hit_end);
-        o += n - hit_end;
-    } else {
-        memcpy(out, in, n);
-        o = n;
-        if (o && out[o - 1] != '\n')
-            out[o++] = '\n';
-        memcpy(out + o, line, (size_t)ll);
-        o += (size_t)ll;
-        out[o++] = '\n';
-    }
-
-    snprintf(tmp, sizeof tmp, "%s", path);
-    if (mkdirs(tmp) != 0)
-        FAIL("cannot create the directory of %.200s: %s", path, strerror(errno));
-    snprintf(tmp, sizeof tmp, "%s.tmp", path);
-    fd = open(tmp, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, mode);
-    if (fd < 0)
-        FAIL("cannot write %.200s: %s", tmp, strerror(errno));
-    size_t done = 0;
-    while (done < o) {
-        ssize_t w = write(fd, out + done, o - done);
-        if (w < 0 && errno == EINTR)
-            continue;
-        if (w <= 0) {
-            int e = w < 0 ? errno : EIO;
-            close(fd);
-            unlink(tmp);
-            FAIL("cannot write %.200s: %s", tmp, strerror(e));
-        }
-        done += (size_t)w;
-    }
-    if (close(fd) != 0 || rename(tmp, path) != 0) {
-        int e = errno;
-        unlink(tmp);
-        FAIL("cannot replace %.200s: %s", path, strerror(e));
-    }
+    if (dk_set(path, key, value) != 0)
+        FAIL("cannot write %.200s: %s", path, strerror(errno));
     return 0;
 }
