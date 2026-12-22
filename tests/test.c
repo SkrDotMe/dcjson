@@ -904,6 +904,26 @@ static void test_render(void)
     memcpy(TA.pbuf, "ab", 3);
     CHECK(frame() == 0 && strstr(g_cap, "ab\x1b[0m\x1b[0;7m "), "prompt cursor");
 
+    /* a theme paints its background on every line, the original look does not */
+    app_setup("[1,2]", 0);
+    CHECK(frame() == 0 && !strstr(g_cap, ";48;5;236m\x1b[K") && strstr(g_cap, "\x1b[0m\x1b[K"), "default leaves the background");
+    TA.theme = theme_find("nord");
+    render_invalidate(1);
+    CHECK(frame() == 0 && strstr(g_cap, "\x1b[0;48;5;236m\x1b[K") && !strstr(g_cap, "\x1b[0m"), "nord paints it");
+    TA.cursor_rev = 1;
+    render_invalidate(0);
+    CHECK(frame() == 0 && strstr(g_cap, "\x1b[0;7;38;5;253;48;5;236m"), "reverse video in the colours of the theme");
+    theme_paint(0);
+    render_invalidate(1);
+    CHECK(frame() == 0 && !strstr(g_cap, "48;5;236") && strstr(g_cap, "\x1b[0;7m"), "background = terminal");
+    theme_paint(1);
+    for (int i = 0; i < theme_count(); i++) {
+        TA.theme = i;
+        TA.cursor_rev = 0;
+        render_invalidate(0);
+        CHECK(frame() == 0, "theme %s", theme_name(i));
+    }
+
     /* no colours: still clean, cursor in reverse video */
     app_setup("[1,2]", 0);
     TA.color_mode = CM_NONE;

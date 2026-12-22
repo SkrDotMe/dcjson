@@ -12,11 +12,17 @@ enum { CM_NONE, CM_16, CM_256, CM_TRUE };
 int         theme_count(void);
 const char *theme_name(int t);
 int         theme_find(const char *name); /* index, or -1 */
-const char *theme_names(void);            /* "default, nord, ..." for messages */
+
+/* 0: leave the background of the terminal */
+void        theme_paint(int on);
+/* The mode a theme is drawn in: "terminal" always uses 16 colours. */
+int         theme_mode(int t, int m);
+/* Reverse video in the colours of the theme. */
+const char *theme_reverse(int t, int m);
 
 /* Escape sequence for slot c of theme t in colour mode m; hl = drawn on the
  * cursor line (highlight background).  Every sequence starts with a reset,
- * so it fully defines the attributes.  The string stays valid until the
+ * so it fully defines the attributes, the background of the theme too.  The string stays valid until the
  * next call with a different t or m. */
 const char *theme_sgr(int t, int m, int c, int hl);
 

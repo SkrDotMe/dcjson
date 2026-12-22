@@ -21,6 +21,7 @@
 #include <unistd.h>
 
 #include "app.h"
+#include "dckit.h"
 #include "fmt.h"
 #include "input.h"
 #include "path.h"
@@ -745,6 +746,49 @@ static void mouse(const kev_t *e)
     follow();
 }
 
+static void show_theme(int t)
+{
+    A.theme = t;
+    render_invalidate(0);
+}
+
+static void keep_theme(void)
+{
+    char m[200], how[100], path[512];
+    const char *name = theme_name(A.theme);
+    if (A.cfg.no_config)
+        snprintf(how, sizeof how, "not saved: --no-config");
+    else if (A.cfg.config) /* named by the user, so it goes there */
+        snprintf(how, sizeof how, dk_set(A.cfg.config, "theme", name) ? "not saved: %s" : "saved",
+                 strerror(errno));
+    else {
+        cli_config_path(path, sizeof path);
+        dk_save_theme(path, name, how, sizeof how);
+    }
+    snprintf(m, sizeof m, "theme %s, %s%s", name, how,
+             A.color_mode == CM_NONE ? " (colours are off)" : "");
+    set_msg(m, 0);
+}
+
+/* a key while a theme is chosen */
+static void pick_key(const kev_t *e)
+{
+    int n = theme_count();
+    switch (e->key) {
+    case 't': case 'j': case ' ': case KEY_DOWN: case KEY_RIGHT: show_theme((A.theme + 1) % n); break;
+    case 'T': case 'k': case KEY_UP: case KEY_LEFT: show_theme((A.theme + n - 1) % n); break;
+    case KEY_ENTER: case '\n':
+        A.picking = 0;
+        keep_theme();
+        break;
+    case KEY_ESC: case 'q':
+        A.picking = 0;
+        show_theme(A.theme_was);
+        break;
+    default: break;
+    }
+}
+
 static void tree_key(const kev_t *e)
 {
     jdoc_t *d = &A.doc;
@@ -774,13 +818,9 @@ static void tree_key(const kev_t *e)
         }
         return;
     }
-    if (k == 's' || k == 'S') {
-        int n = theme_count();
-        A.theme = (A.theme + (k == 's' ? 1 : n - 1)) % n;
-        char m[80];
-        snprintf(m, sizeof m, "theme %s%s", theme_name(A.theme), A.color_mode == CM_NONE ? " (colours are off)" : "");
-        save_option("theme", theme_name(A.theme), m);
-        render_invalidate(0);
+    if (k == 't') {
+        A.picking = 1;
+        A.theme_was = A.theme;
         return;
     }
     if (k == 12) { /* Ctrl-L */
@@ -934,6 +974,10 @@ static void handle_key(const kev_t *e)
     }
     if (g_paste || e->key == KEY_UNKNOWN)
         return;
+    if (A.picking) {
+        pick_key(e);
+        return;
+    }
     if (e->key == KEY_MOUSE) {
         A.prefix = 0;
         mouse(e);
@@ -988,6 +1032,8 @@ static int detect_colors(const config_t *c)
     const char *nc = getenv("NO_COLOR"), *t = getenv("TERM"), *ct = getenv("COLORTERM");
     if (c->no_colors || (nc && *nc) || !t || !strcmp(t, "dumb"))
         return CM_NONE;
+    if (c->color >= 0)
+        return c->color == 24 ? CM_TRUE : c->color == 8 ? CM_256 : c->color ? CM_16 : CM_NONE;
     if ((ct && (strstr(ct, "truecolor") || strstr(ct, "24bit"))) || strstr(t, "direct"))
         return CM_TRUE;
     if (strstr(t, "256"))
@@ -1215,6 +1261,8 @@ static int has_suffix(const char *s, const char *suf)
 int main(int argc, char **argv)
 {
     char err[512];
+    struct dk_config shared;
+    dk_load(&shared); /* first, because it has themes of the user */
     int r = cli_parse(argc, argv, &A.cfg, err, sizeof err);
     if (r == CLI_HELP) {
         fputs(cli_usage(), stdout);
@@ -1228,6 +1276,8 @@ int main(int argc, char **argv)
         fprintf(stderr, "dcjson: %s\nTry 'dcjson --help'.\n", err);
         return 2;
     }
+    if (!A.cfg.no_config)
+        cli_shared(&A.cfg, &shared);
     if (!A.cfg.no_config && cli_config(&A.cfg, A.cfg.config, err, sizeof err) != 0) {
         fprintf(stderr, "dcjson: %s\n", err);
         return 2;
@@ -1257,6 +1307,7 @@ int main(int argc, char **argv)
     A.guides = A.cfg.guides;
     A.indices = A.cfg.indices;
     A.theme = A.cfg.theme < 0 ? 0 : A.cfg.theme;
+    theme_paint(A.cfg.background != 0);
     A.clip.mode = A.cfg.clipboard;
     A.clip.command = A.cfg.copy_command;
     A.clip.max = A.cfg.clip_max;
