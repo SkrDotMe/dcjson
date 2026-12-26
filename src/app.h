@@ -20,6 +20,7 @@ typedef struct app {
     int       cols, rows;
     int       color_mode; /* CM_* */
     int       theme;
+    int       theme_pick;         /* what is chosen: a theme or DK_SHARED */
     int       picking, theme_was; /* choosing a theme, and the old one  */
     int       cursor_rev; /* cursor line in reverse video, not colour  */
     int       utf8;

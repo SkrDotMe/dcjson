@@ -746,26 +746,25 @@ static void mouse(const kev_t *e)
     follow();
 }
 
-static void show_theme(int t)
+static void show_theme(int pick)
 {
-    A.theme = t;
+    A.theme_pick = pick;
+    A.theme = dk_choice_theme(pick);
     render_invalidate(0);
 }
 
-static void keep_theme(void)
+static void keep_theme(int for_all)
 {
-    char m[200], how[100], path[512];
-    const char *name = theme_name(A.theme);
-    if (A.cfg.no_config)
+    char m[240], how[100], path[512], name[80];
+    if (A.cfg.no_config) {
         snprintf(how, sizeof how, "not saved: --no-config");
-    else if (A.cfg.config) /* named by the user, so it goes there */
-        snprintf(how, sizeof how, dk_set(A.cfg.config, "theme", name) ? "not saved: %s" : "saved",
-                 strerror(errno));
-    else {
+    } else {
         cli_config_path(path, sizeof path);
-        dk_save_theme(path, name, how, sizeof how);
+        int now = dk_choice_save(A.cfg.config ? A.cfg.config : path, A.theme_pick, for_all, how, sizeof how);
+        if (now != DK_NO_THEME)
+            show_theme(now);
     }
-    snprintf(m, sizeof m, "theme %s, %s%s", name, how,
+    snprintf(m, sizeof m, "theme %s, %s%s", dk_choice_name(A.theme_pick, name, sizeof name), how,
              A.color_mode == CM_NONE ? " (colours are off)" : "");
     set_msg(m, 0);
 }
@@ -773,13 +772,12 @@ static void keep_theme(void)
 /* a key while a theme is chosen */
 static void pick_key(const kev_t *e)
 {
-    int n = theme_count();
     switch (e->key) {
-    case 't': case 'j': case ' ': case KEY_DOWN: case KEY_RIGHT: show_theme((A.theme + 1) % n); break;
-    case 'T': case 'k': case KEY_UP: case KEY_LEFT: show_theme((A.theme + n - 1) % n); break;
-    case KEY_ENTER: case '\n':
+    case 't': case 'j': case ' ': case KEY_DOWN: case KEY_RIGHT: show_theme(dk_choice_next(A.theme_pick, 1)); break;
+    case 'T': case 'k': case KEY_UP: case KEY_LEFT: show_theme(dk_choice_next(A.theme_pick, -1)); break;
+    case KEY_ENTER: case '\n': case 's':
         A.picking = 0;
-        keep_theme();
+        keep_theme(e->key == 's');
         break;
     case KEY_ESC: case 'q':
         A.picking = 0;
@@ -820,7 +818,8 @@ static void tree_key(const kev_t *e)
     }
     if (k == 't') {
         A.picking = 1;
-        A.theme_was = A.theme;
+        A.theme_was = A.theme_pick;
+        show_theme(A.theme_pick); /* the shared one may have changed */
         return;
     }
     if (k == 12) { /* Ctrl-L */
@@ -1306,7 +1305,8 @@ int main(int argc, char **argv)
     A.view.closers = A.cfg.closers;
     A.guides = A.cfg.guides;
     A.indices = A.cfg.indices;
-    A.theme = A.cfg.theme < 0 ? 0 : A.cfg.theme;
+    A.theme_pick = A.cfg.no_config && A.cfg.theme < 0 ? 0 : A.cfg.theme;
+    A.theme = dk_choice_theme(A.theme_pick);
     theme_paint(A.cfg.background != 0);
     A.clip.mode = A.cfg.clipboard;
     A.clip.command = A.cfg.copy_command;
