@@ -7,7 +7,7 @@
 
 struct dk_config; /* dckit.h */
 
-#define DCJSON_VERSION "1.0.0"
+#define DCJSON_VERSION "1.1.0"
 
 typedef struct {
     const char *file;      /* NULL or "-" = standard input             */
@@ -17,7 +17,7 @@ typedef struct {
     int         closers, guides, indices;
     unsigned    max_depth, indent;
     const char *path;      /* --path: print this value and exit        */
-    int         theme;     /* index, -1 = default                      */
+    int         theme;     /* a theme or DK_SHARED                     */
     int         background; /* shared: 0 = that of the terminal, or -1 */
     int         color;     /* shared: 0, 4, 8 or 24 bits, or -1       */
     int         cursor;    /* CURSOR_*                                 */

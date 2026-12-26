@@ -65,7 +65,7 @@ const char *cli_usage(void)
            "      --closers on|off  closing brackets on lines of their own (default on)\n"
            "      --guides on|off   indentation guides (default on)\n"
            "      --indices on|off  array indices before elements (default on)\n"
-           "      --theme NAME      colour theme: default, midnight, nord, gruvbox, dracula,\n"
+           "      --theme NAME      colour theme: shared, default, midnight, nord, gruvbox, dracula,\n"
            "                        solarized, ember, paper, snow, green, amber, contrast,\n"
            "                        colorblind, mono, terminal, aurora, forest, candy,\n"
            "                        lagoon, neon, fjord, harvest, tokyo-night, catppuccin,\n"
@@ -203,8 +203,8 @@ static int apply(config_t *c, int id, int argk, const char *val, const char *sho
         c->indent = (unsigned)v;
         break;
     case OP_THEME:
-        c->theme = theme_find(val);
-        if (c->theme < 0)
+        c->theme = dk_choice_find(val);
+        if (c->theme == DK_NO_THEME)
             FAIL("%s: unknown theme '%.40s'; dcjson --help lists them", shown, val);
         break;
     case OP_CURSOR:
@@ -454,8 +454,6 @@ int cli_config(config_t *c, const char *path, char *err, size_t errcap)
 
 void cli_shared(config_t *c, const struct dk_config *shared)
 {
-    if (!SET(c, OP_THEME) && shared->theme >= 0)
-        c->theme = shared->theme;
     if (!SET(c, OP_ASCII) && shared->ascii >= 0)
         c->ascii = shared->ascii;
     if (!SET(c, OP_NOMOUSE) && shared->mouse >= 0)

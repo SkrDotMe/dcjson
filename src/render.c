@@ -17,6 +17,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "dckit.h"
 #include "path.h"
 #include "terminal.h"
 #include "utf8.h"
@@ -561,10 +562,13 @@ static void draw_status(int W)
     }
     if (A->picking) {
         lb_ascii("theme: ", C_TITLE);
-        lb_ascii(theme_name(A->theme), C_KEY);
+        char name[80];
+        lb_ascii(dk_choice_name(A->theme_pick, name, sizeof name), C_KEY);
         lb_ascii("   ", C_DIM);
         hint("arrows", "choose");
-        hint("Enter", "keep");
+        hint("Enter", A->theme_pick < 0 ? "keep" : "only here");
+        if (A->theme_pick >= 0)
+            hint("s", "for all");
         hint("Esc", "cancel");
         lb_end();
         return;
@@ -690,7 +694,7 @@ static const char *const HELP[][2] = {
     {"c", "closing brackets on their own lines (saved)"},
     {"|", "indentation guides"},
     {"i", "array indices"},
-    {"t", "choose a colour theme (saved)"},
+    {"t", "choose a colour theme"},
     {"Ctrl-l", "redraw"},
     {"? F1", "this help"},
     {"q Ctrl-c", "quit"},

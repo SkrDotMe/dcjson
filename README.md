@@ -247,8 +247,13 @@ max-depth = 20000
 | `aurora`, `forest`, `candy`, `lagoon`, `neon`, `fjord`, `harvest` | more colorful ones |
 | `slate`, `teletext` | calm grays; bright colors on black, like on an old TV |
 
-Press `t` and go through them with the arrow keys. `Enter` keeps the one on the
-screen, `Esc` brings the old one back.
+Press `t` and go through them with the arrow keys:
+
+- `shared` is the first one, and what dcjson uses if you choose nothing: the theme that
+  the dc programs have in common, or `default` if there is none.
+- `Enter` keeps the one on the screen for dcjson only, in the configuration file.
+- `s` makes it the shared theme of all dc programs.
+- `Esc` brings the old one back.
 
 The colour depth is detected from `COLORTERM` and `TERM`: 24-bit, 256 or
 16 colours. With 16 colours the themes use the terminal's own palette.
@@ -267,9 +272,8 @@ automatically when the locale is not UTF-8.
 
 ### Settings shared by the dc programs
 
-This is optional. If you make the file `~/.config/dc/config`, all dc programs that
-know it take their theme from there, and choosing one in any of them changes it for
-all:
+This is optional. All dc programs that know the file `~/.config/dc/config` take their
+theme from there. `s` in the choice of themes makes it, or you can write it yourself:
 
 ```ini
 theme = nord
