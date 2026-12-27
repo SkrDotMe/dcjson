@@ -7,7 +7,7 @@
 
 struct dk_config; /* dckit.h */
 
-#define DCJSON_VERSION "1.1.0"
+#define DCJSON_VERSION "1.2.0"
 
 typedef struct {
     const char *file;      /* NULL or "-" = standard input             */

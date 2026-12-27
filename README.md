@@ -255,6 +255,8 @@ Press `t` and go through them with the arrow keys:
 - `s` makes it the shared theme of all dc programs.
 - `Esc` brings the old one back.
 
+A new shared theme that is saved in another dc program is taken at once.
+
 The colour depth is detected from `COLORTERM` and `TERM`: 24-bit, 256 or
 16 colours. With 16 colours the themes use the terminal's own palette.
 `NO_COLOR`, `TERM=dumb` and `--no-colors` turn colours off. The cursor line

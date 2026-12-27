@@ -1121,12 +1121,19 @@ static int run_viewer(void)
         }
         if (!A.doc.done && !work && A.reading && timeout < 0)
             timeout = 250; /* progress display while waiting for a pipe */
+        int shares = A.theme_pick == DK_SHARED && !A.picking;
+        if (shares && (timeout < 0 || timeout > 500))
+            timeout = 500; /* another dc program may save a theme for all */
         struct pollfd pf[3] = {{sfd, POLLIN, 0}, {g_in_fd, POLLIN, 0}, {g_data_fd, POLLIN, 0}};
         int np = g_data_fd >= 0 ? 3 : 2;
         int r = poll(pf, (nfds_t)np, timeout);
         if (r < 0 && errno != EINTR)
             break;
         int dirty = 0;
+        if (shares && dk_changed()) {
+            show_theme(DK_SHARED);
+            dirty = 1;
+        }
 
         if (pf[0].revents & POLLIN) {
             struct signalfd_siginfo si;
